@@ -1807,6 +1807,7 @@ func startRESTServer(client *whatsmeow.Client, messageStore *MessageStore, port 
 	registerGroupRoutes(client, messageStore)
 	registerShareRoutes(client, messageStore)
 	registerDeleteRoutes(client, messageStore)
+	registerEditRoutes(client, messageStore)
 	registerStarRoutes(client, messageStore)
 	registerPinRoutes(client, messageStore)
 

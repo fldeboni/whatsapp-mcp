@@ -40,6 +40,7 @@ from whatsapp import (
     message_status as whatsapp_message_status,
     send_reaction as whatsapp_send_reaction,
     delete_messages as whatsapp_delete_messages,
+    edit_message as whatsapp_edit_message,
     star_messages as whatsapp_star_messages,
     pin_message as whatsapp_pin_message,
     save_contact as whatsapp_save_contact,
@@ -338,6 +339,22 @@ def delete_message(chat_jid: str, message_ids: List[str], scope: str) -> Dict[st
     The local copy keeps the text: list_messages shows [APAGADA PELO REMETENTE ...] / [APAGADA SÓ PARA MIM ...].
     """
     success, status_message = whatsapp_delete_messages(chat_jid, message_ids, scope)
+    return {"success": success, "message": status_message}
+
+@mcp.tool()
+def edit_message(chat_jid: str, message_id: str, text: str) -> Dict[str, Any]:
+    """Edit one of MY sent text messages ("Editar"), like the phone does. Always confirm with the user first,
+    showing the chat, the current text and the full new text. Get the ID from list_messages ("Message ID: ...").
+    WhatsApp only accepts edits up to 15 minutes after sending; after that, the alternative is delete_message
+    (scope "everyone", up to ~60 h) and sending again. Media captions, voice notes and other people's messages
+    can't be edited. Everyone sees the new text marked "Editada"; list_messages keeps the original.
+
+    Args:
+        chat_jid: The chat JID (person "...@s.whatsapp.net" or group "...@g.us")
+        message_id: ID of my message to edit
+        text: The complete new text (replaces the whole message)
+    """
+    success, status_message = whatsapp_edit_message(chat_jid, message_id, text)
     return {"success": success, "message": status_message}
 
 @mcp.tool()
