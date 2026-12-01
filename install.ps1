@@ -135,9 +135,16 @@ if (-not $SkipPonte) {
     Step 'Preparando a ponte WhatsApp -> Claude (transcricao de audio)'
     $whisperVenv = Join-Path $DataDir 'whisper-venv'
     $whisperPy = Join-Path $whisperVenv 'Scripts\python.exe'
+    # Python goes under $DataDir, not uv's default %APPDATA%\uv: run from Claude desktop (MSIX), AppData writes are
+    # virtualized into the app's private LocalCache, so the venv only worked inside Claude ("No Python at ...").
+    $pyDir = Join-Path $DataDir 'python'
+    $env:UV_PYTHON_INSTALL_DIR = $pyDir
     try {
-        if (-not (Test-Path $whisperPy)) {
-            uv venv --python 3.12 $whisperVenv
+        $cfg = Join-Path $whisperVenv 'pyvenv.cfg'
+        $home_ = if (Test-Path $cfg) { (Select-String -Path $cfg -Pattern '^home\s*=\s*(.+)$').Matches.Groups[1].Value } else { '' }
+        if (-not (Test-Path $whisperPy) -or -not $home_.StartsWith($pyDir, [StringComparison]::OrdinalIgnoreCase)) {
+            uv python install 3.12
+            uv venv --clear --python-preference only-managed --python 3.12 $whisperVenv
             if ($LASTEXITCODE -ne 0) { throw 'uv venv falhou' }
         }
         uv pip install --quiet --python $whisperPy faster-whisper numpy
