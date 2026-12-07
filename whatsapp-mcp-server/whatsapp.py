@@ -759,7 +759,7 @@ def send_message(recipient: str, message: str, reply_to: Optional[str] = None,
         if reply_to:
             payload["reply_to"] = reply_to
         
-        response = requests.post(url, json=payload)
+        response = requests.post(url, json=payload, timeout=600)
         
         # Check if the request was successful
         if response.status_code == 200:
@@ -889,7 +889,7 @@ def send_file(recipient: str, media_path: str, caption: str = "", reply_to: Opti
         if reply_to:
             payload["reply_to"] = reply_to
         
-        response = requests.post(url, json=payload)
+        response = requests.post(url, json=payload, timeout=600)
         
         # Check if the request was successful
         if response.status_code == 200:
@@ -929,7 +929,7 @@ def send_audio_message(recipient: str, media_path: str) -> Tuple[bool, str]:
             "media_path": media_path
         }
         
-        response = requests.post(url, json=payload)
+        response = requests.post(url, json=payload, timeout=600)
         
         # Check if the request was successful
         if response.status_code == 200:
