@@ -41,7 +41,12 @@ if ($Log) {
     # Reconecta sozinho se cair (rede, sleep do notebook).
     while ($true) {
         $logFile = Join-Path $logDir ("bridge-{0:yyyyMMdd}.log" -f (Get-Date))
-        & $exe 2>&1 | ForEach-Object { "$_" } | Out-File -FilePath $logFile -Append -Encoding utf8
+        # cmd redireciona direto para o arquivo. Antes era um pipeline do PowerShell (2>&1 | ForEach-Object | Out-File):
+        # quando o PowerShell atrasava para consumir, o pipe enchia e o bridge travava em cada fmt.Println, inclusive
+        # antes de responder ao /api/send (o vídeo saía, mas quem pediu esperava minutos pela confirmação).
+        $env:WA_BRIDGE_EXE = $exe
+        $env:WA_BRIDGE_LOG = $logFile
+        cmd.exe /d /s /c '"%WA_BRIDGE_EXE%" >>"%WA_BRIDGE_LOG%" 2>&1'
         "[$(Get-Date -Format s)] bridge saiu (exit $LASTEXITCODE), reiniciando em 30s" | Out-File -FilePath $logFile -Append -Encoding utf8
         Start-Sleep -Seconds 30
     }
