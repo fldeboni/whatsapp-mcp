@@ -1807,6 +1807,7 @@ func startRESTServer(client *whatsmeow.Client, messageStore *MessageStore, port 
 	registerGroupRoutes(client, messageStore)
 	registerShareRoutes(client, messageStore)
 	registerDeleteRoutes(client, messageStore)
+	registerClearRoutes(client, messageStore)
 	registerEditRoutes(client, messageStore)
 	registerStarRoutes(client, messageStore)
 	registerPinRoutes(client, messageStore)
@@ -2177,6 +2178,9 @@ func main() {
 
 		case *events.DeleteForMe:
 			handleDeleteForMe(messageStore, v)
+
+		case *events.ClearChat:
+			handleClearChat(messageStore, v)
 
 		case *events.Star:
 			handleStar(messageStore, v)

@@ -40,6 +40,7 @@ from whatsapp import (
     message_status as whatsapp_message_status,
     send_reaction as whatsapp_send_reaction,
     delete_messages as whatsapp_delete_messages,
+    clear_chat as whatsapp_clear_chat,
     edit_message as whatsapp_edit_message,
     star_messages as whatsapp_star_messages,
     pin_message as whatsapp_pin_message,
@@ -339,6 +340,22 @@ def delete_message(chat_jid: str, message_ids: List[str], scope: str) -> Dict[st
     The local copy keeps the text: list_messages shows [APAGADA PELO REMETENTE ...] / [APAGADA SÓ PARA MIM ...].
     """
     success, status_message = whatsapp_delete_messages(chat_jid, message_ids, scope)
+    return {"success": success, "message": status_message}
+
+@mcp.tool()
+def clear_chat(chat_jid: str, keep_starred: bool = True, delete_media: bool = True) -> Dict[str, Any]:
+    """"Limpar conversa", like WhatsApp Web / the phone: removes EVERY message of the chat from my phone and devices
+    (the chat itself stays in the list; nobody else is notified). Useful to free storage in big groups.
+    Always confirm with the user first, naming the chat (get_chat / list_chats) and the options. One chat per call;
+    for several chats, wait a few seconds between calls (each one is an app state sync, avoid bursts).
+
+    Args:
+        chat_jid: The chat JID (person "...@s.whatsapp.net" or group "...@g.us")
+        keep_starred: True (default) keeps starred messages ("Manter mensagens favoritas"); False clears them too
+        delete_media: True (default) also deletes the photos/videos/documents of the chat from the phone's storage
+    The local copy keeps the text: list_messages shows [APAGADA SÓ PARA MIM ...] on the cleared messages.
+    """
+    success, status_message = whatsapp_clear_chat(chat_jid, keep_starred, delete_media)
     return {"success": success, "message": status_message}
 
 @mcp.tool()

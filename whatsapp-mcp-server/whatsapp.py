@@ -809,6 +809,18 @@ def delete_messages(chat_jid: str, message_ids: list, scope: str) -> Tuple[bool,
     except ValueError:
         return False, f"HTTP {response.status_code} - {response.text[:300]}"
 
+def clear_chat(chat_jid: str, keep_starred: bool = True, delete_media: bool = True) -> Tuple[bool, str]:
+    try:
+        response = requests.post(f"{WHATSAPP_API_BASE_URL}/clear_chat",
+                                 json={"chat_jid": chat_jid, "keep_starred": keep_starred, "delete_media": delete_media},
+                                 timeout=120)
+        result = response.json()
+        return result.get("success", False), result.get("message", f"HTTP {response.status_code}")
+    except requests.RequestException as e:
+        return False, f"Bridge not reachable (is whatsapp-bridge running?): {e}"
+    except ValueError:
+        return False, f"HTTP {response.status_code} - {response.text[:300]}"
+
 def edit_message(chat_jid: str, message_id: str, text: str) -> Tuple[bool, str]:
     try:
         response = requests.post(f"{WHATSAPP_API_BASE_URL}/edit",
