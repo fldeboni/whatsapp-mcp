@@ -87,9 +87,11 @@ func deviceName() string {
 	return "Claude (WhatsApp MCP)"
 }
 
-// storeDSN builds a sqlite DSN for a file inside storeDir.
+// storeDSN builds a sqlite DSN for a file inside storeDir. _busy_timeout makes a write wait (up to 15 s) for a reader
+// to finish instead of failing at once with "database is locked" (a long query from the MCP server used to drop
+// incoming messages and stall clear_chat).
 func storeDSN(name string) string {
-	return "file:" + filepath.ToSlash(filepath.Join(storeDir(), name)) + "?_foreign_keys=on"
+	return "file:" + filepath.ToSlash(filepath.Join(storeDir(), name)) + "?_foreign_keys=on&_busy_timeout=15000"
 }
 
 // safeFilename strips any path components from a sender-controlled file name,
@@ -123,7 +125,8 @@ func NewMessageStore() (*MessageStore, error) {
 	}
 
 	// Open SQLite database for messages
-	db, err := sql.Open("sqlite3", storeDSN("messages.db"))
+	// WAL: the MCP servers' reads no longer block the bridge's writes (and vice versa).
+	db, err := sql.Open("sqlite3", storeDSN("messages.db")+"&_journal_mode=WAL")
 	if err != nil {
 		return nil, fmt.Errorf("failed to open message database: %v", err)
 	}
