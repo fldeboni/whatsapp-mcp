@@ -360,16 +360,17 @@ def clear_chat(chat_jid: str, keep_starred: bool = True, delete_media: bool = Tr
 
 @mcp.tool()
 def edit_message(chat_jid: str, message_id: str, text: str) -> Dict[str, Any]:
-    """Edit one of MY sent text messages ("Editar"), like the phone does. Always confirm with the user first,
-    showing the chat, the current text and the full new text. Get the ID from list_messages ("Message ID: ...").
+    """Edit one of MY sent text messages, or the CAPTION of one of my images, videos or documents ("Editar"),
+    like the phone does. Always confirm with the user first, showing the chat, the current text/caption and the
+    full new one. Get the ID from list_messages ("Message ID: ...").
     WhatsApp only accepts edits up to 15 minutes after sending; after that, the alternative is delete_message
-    (scope "everyone", up to ~60 h) and sending again. Media captions, voice notes and other people's messages
-    can't be edited. Everyone sees the new text marked "Editada"; list_messages keeps the original.
+    (scope "everyone", up to ~60 h) and sending again. Voice notes, stickers and other people's messages
+    can't be edited. For media, an empty text removes the caption. Everyone sees the new text marked "Editada"; list_messages keeps the original.
 
     Args:
         chat_jid: The chat JID (person "...@s.whatsapp.net" or group "...@g.us")
         message_id: ID of my message to edit
-        text: The complete new text (replaces the whole message)
+        text: The complete new text or caption (replaces the whole text/caption)
     """
     success, status_message = whatsapp_edit_message(chat_jid, message_id, text)
     return {"success": success, "message": status_message}
