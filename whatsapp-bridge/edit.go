@@ -53,7 +53,11 @@ func editMessage(client *whatsmeow.Client, messageStore *MessageStore, chatJID, 
 	if newText == m.content {
 		return false, "o texto novo é igual ao atual"
 	}
-	content, err := editedContent(messageStore, chat, id, m.mediaType, newText)
+	newText, mentioned, err := buildMentions(client, chat, newText)
+	if err != nil {
+		return false, err.Error()
+	}
+	content, err := editedContent(messageStore, chat, id, m.mediaType, newText, mentioned)
 	if err != nil {
 		return false, err.Error()
 	}
@@ -72,8 +76,15 @@ func editMessage(client *whatsmeow.Client, messageStore *MessageStore, chatJID, 
 
 // editedContent builds the new content of the edit. For media it is the same kind of message with the new
 // caption, carrying the stored media fields so the phones keep showing the same file.
-func editedContent(messageStore *MessageStore, chat types.JID, id, mediaType, caption string) (*waProto.Message, error) {
+func editedContent(messageStore *MessageStore, chat types.JID, id, mediaType, caption string, mentioned []string) (*waProto.Message, error) {
+	var ctxInfo *waProto.ContextInfo
+	if len(mentioned) > 0 {
+		ctxInfo = &waProto.ContextInfo{MentionedJID: mentioned}
+	}
 	if mediaType == "" {
+		if ctxInfo != nil {
+			return &waProto.Message{ExtendedTextMessage: &waProto.ExtendedTextMessage{Text: proto.String(caption), ContextInfo: ctxInfo}}, nil
+		}
 		return &waProto.Message{Conversation: proto.String(caption)}, nil
 	}
 	var filename, url string
@@ -91,17 +102,17 @@ func editedContent(messageStore *MessageStore, chat types.JID, id, mediaType, ca
 	case "image":
 		return &waProto.Message{ImageMessage: &waProto.ImageMessage{
 			Caption: proto.String(caption), URL: proto.String(url), MediaKey: mediaKey,
-			FileSHA256: fileSHA, FileEncSHA256: fileEncSHA, FileLength: &ulen,
+			FileSHA256: fileSHA, FileEncSHA256: fileEncSHA, FileLength: &ulen, ContextInfo: ctxInfo,
 		}}, nil
 	case "video":
 		return &waProto.Message{VideoMessage: &waProto.VideoMessage{
 			Caption: proto.String(caption), URL: proto.String(url), MediaKey: mediaKey,
-			FileSHA256: fileSHA, FileEncSHA256: fileEncSHA, FileLength: &ulen,
+			FileSHA256: fileSHA, FileEncSHA256: fileEncSHA, FileLength: &ulen, ContextInfo: ctxInfo,
 		}}, nil
 	default:
 		return &waProto.Message{DocumentMessage: &waProto.DocumentMessage{
 			Caption: proto.String(caption), URL: proto.String(url), MediaKey: mediaKey,
-			FileSHA256: fileSHA, FileEncSHA256: fileEncSHA, FileLength: &ulen,
+			FileSHA256: fileSHA, FileEncSHA256: fileEncSHA, FileLength: &ulen, ContextInfo: ctxInfo,
 			FileName: proto.String(filename),
 		}}, nil
 	}

@@ -205,7 +205,10 @@ def send_message(
                  or a JID (e.g., "123456789@s.whatsapp.net" or a group JID like "123456789@g.us")
         message: The message text to send. To MENTION someone in a group, write "@" + their phone number with
                  country code (e.g. "@5527999999999") in the text: it becomes a real mention (name highlighted,
-                 person notified). Do not write "@Name".
+                 person notified). Do not write "@Name". WhatsApp shows the person's name in place of the number,
+                 so do NOT repeat the name after it ("@5527999999999, tudo bem?", not "@5527999999999 Maria, ...").
+                 Get the phone from get_group_info, never from memory; a number that is not a member of the group
+                 makes the send fail and nothing is sent.
         reply_to: Optional message ID to REPLY to (quoted above the text, like "Responder" in the app). Get it from
                   list_messages ("Message ID: ..."); the message must belong to the same chat as recipient.
         link_preview: True (default): a link in the text goes with the preview card (title, description, image from

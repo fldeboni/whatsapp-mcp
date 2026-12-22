@@ -15,7 +15,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"reflect"
-	"regexp"
 	"strings"
 	"sync"
 	"syscall"
@@ -416,6 +415,12 @@ func sendWhatsAppMessage(client *whatsmeow.Client, recipient string, message str
 		}
 	}
 
+	// "@<number>" in a group (text or caption) becomes a real mention; a number outside the group stops the send.
+	message, mentioned, err := buildMentions(client, recipientJID, message)
+	if err != nil {
+		return false, err.Error()
+	}
+
 	msg := &waProto.Message{}
 	sendNote := ""
 
@@ -511,7 +516,7 @@ func sendWhatsAppMessage(client *whatsmeow.Client, recipient string, message str
 				sd = makeSDVideo(mediaData, vinfo)
 			}
 			if sd != nil {
-				caption, mentioned := buildMentions(client, recipientJID, message)
+				caption := message
 				var ctx *waProto.ContextInfo
 				if len(mentioned) > 0 || reply != nil {
 					ctx = reply
@@ -535,7 +540,7 @@ func sendWhatsAppMessage(client *whatsmeow.Client, recipient string, message str
 		fmt.Println("Media uploaded", resp)
 
 		// Captions get the same treatment as text: "@<phone>" becomes a real mention, reply_to quotes a message.
-		caption, mentioned := buildMentions(client, recipientJID, message)
+		caption := message
 		var mediaCtx *waProto.ContextInfo
 		if len(mentioned) > 0 || reply != nil {
 			mediaCtx = reply
@@ -628,7 +633,7 @@ func sendWhatsAppMessage(client *whatsmeow.Client, recipient string, message str
 	} else {
 		// "@<phone>" in a group only becomes a real mention (name highlighted, person notified) when the
 		// message carries the mentioned JIDs; plain text just shows the number. A reply carries the quoted message.
-		text, mentioned := buildMentions(client, recipientJID, message)
+		text := message
 		ext := &waProto.ExtendedTextMessage{Text: proto.String(text)}
 		hasPreview := linkPrev && applyLinkPreview(client, ext, text)
 		if len(mentioned) > 0 || reply != nil {
@@ -1173,8 +1178,12 @@ func senderServerFor(client *whatsmeow.Client, chat types.JID) string {
 	if s, ok := groupSenderServer[chat.String()]; ok {
 		return s
 	}
+	info, err := client.GetGroupInfo(context.Background(), chat)
+	if err != nil {
+		return types.DefaultUserServer // not cached: a temporary failure must not stick until the next restart
+	}
 	server := types.DefaultUserServer
-	if info, err := client.GetGroupInfo(context.Background(), chat); err == nil && info.AddressingMode == types.AddressingModeLID {
+	if info.AddressingMode == types.AddressingModeLID {
 		server = types.HiddenUserServer
 	}
 	groupSenderServer[chat.String()] = server
@@ -1479,34 +1488,6 @@ func buildReplyContext(client *whatsmeow.Client, messageStore *MessageStore, rec
 		ctxInfo.Participant = proto.String(participant.String())
 	}
 	return ctxInfo, nil
-}
-
-var mentionPattern = regexp.MustCompile(`@(\d{8,15})\b`)
-
-// buildMentions turns "@<phone>" tokens of a group message into real mentions. Groups addressed by LID need the
-// mention (and the "@..." in the text) to use the participant's LID, otherwise WhatsApp shows the raw number.
-func buildMentions(client *whatsmeow.Client, chat types.JID, text string) (string, []string) {
-	if chat.Server != types.GroupServer {
-		return text, nil
-	}
-	useLID := senderServerFor(client, chat) == types.HiddenUserServer
-	var mentioned []string
-	seen := map[string]bool{}
-	out := mentionPattern.ReplaceAllStringFunc(text, func(tok string) string {
-		pn := types.NewJID(tok[1:], types.DefaultUserServer)
-		target := pn
-		if useLID {
-			if lid, err := client.Store.LIDs.GetLIDForPN(context.Background(), pn); err == nil && !lid.IsEmpty() {
-				target = lid.ToNonAD()
-			}
-		}
-		if !seen[target.String()] {
-			seen[target.String()] = true
-			mentioned = append(mentioned, target.String())
-		}
-		return "@" + target.User
-	})
-	return out, mentioned
 }
 
 // storeGroup inserts a group chat or refreshes its name, never touching last_message_time of an existing row.
