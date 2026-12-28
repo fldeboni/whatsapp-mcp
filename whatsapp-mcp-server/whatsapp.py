@@ -744,7 +744,7 @@ def get_direct_chat_by_contact(sender_phone_number: str) -> Optional[Chat]:
             conn.close()
 
 def send_message(recipient: str, message: str, reply_to: Optional[str] = None,
-                 link_preview: bool = True) -> Tuple[bool, str]:
+                 link_preview: bool = True, mention_all: bool = False) -> Tuple[bool, str]:
     try:
         # Validate input
         if not recipient:
@@ -755,6 +755,7 @@ def send_message(recipient: str, message: str, reply_to: Optional[str] = None,
             "recipient": recipient,
             "message": message,
             "link_preview": bool(link_preview),
+            "mention_all": bool(mention_all),
         }
         if reply_to:
             payload["reply_to"] = reply_to
@@ -821,10 +822,11 @@ def clear_chat(chat_jid: str, keep_starred: bool = True, delete_media: bool = Tr
     except ValueError:
         return False, f"HTTP {response.status_code} - {response.text[:300]}"
 
-def edit_message(chat_jid: str, message_id: str, text: str) -> Tuple[bool, str]:
+def edit_message(chat_jid: str, message_id: str, text: str, mention_all: bool = False) -> Tuple[bool, str]:
     try:
         response = requests.post(f"{WHATSAPP_API_BASE_URL}/edit",
-                                 json={"chat_jid": chat_jid, "message_id": message_id, "text": text}, timeout=60)
+                                 json={"chat_jid": chat_jid, "message_id": message_id, "text": text,
+                                       "mention_all": bool(mention_all)}, timeout=60)
         result = response.json()
         return result.get("success", False), result.get("message", f"HTTP {response.status_code}")
     except requests.RequestException as e:
@@ -878,7 +880,7 @@ def mark_chat_as_read(chat_jid: str) -> Tuple[bool, str]:
         return False, f"Request error: {str(e)}"
 
 def send_file(recipient: str, media_path: str, caption: str = "", reply_to: Optional[str] = None,
-              as_document: bool = False, hd: bool = True) -> Tuple[bool, str]:
+              as_document: bool = False, hd: bool = True, mention_all: bool = False) -> Tuple[bool, str]:
     try:
         # Validate input
         if not recipient:
@@ -897,6 +899,7 @@ def send_file(recipient: str, media_path: str, caption: str = "", reply_to: Opti
             "message": caption or "",
             "as_document": bool(as_document),
             "hd": bool(hd),
+            "mention_all": bool(mention_all),
         }
         if reply_to:
             payload["reply_to"] = reply_to

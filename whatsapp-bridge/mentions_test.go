@@ -38,3 +38,39 @@ func TestResolveMentions(t *testing.T) {
 		t.Error("a number outside the group must be refused")
 	}
 }
+
+func TestCheckMentionAll(t *testing.T) {
+	yes, no := true, false
+	cases := []struct {
+		name, in, out  string
+		group          bool
+		members        int
+		admin          bool
+		want           *bool
+		all, wantError bool
+	}{
+		{"approved", "@all reunião", "@all reunião", true, 10, false, &yes, true, false},
+		{"todos", "Oi, @Todos!", "Oi, @all!", true, 10, false, &yes, true, false},
+		{"not approved", "@all oi", "", true, 10, false, &no, false, true},
+		{"caller without the option", "@todos oi", "@todos oi", true, 10, false, nil, false, false},
+		{"big group, not admin", "@all oi", "", true, 33, false, &yes, false, true},
+		{"big group, admin", "@all oi", "@all oi", true, 33, true, &yes, true, false},
+		{"limit", "@all oi", "@all oi", true, 32, false, &yes, true, false},
+		{"approved without token", "oi", "", true, 10, false, &yes, false, true},
+		{"outside a group", "@all oi", "", false, 0, false, &yes, false, true},
+		{"private chat, plain text", "@all oi", "@all oi", false, 0, false, &no, false, false},
+		{"e-mail and longer word", "x@all.com @allan", "x@all.com @allan", true, 10, false, &no, false, false},
+	}
+	for _, c := range cases {
+		out, all, err := checkMentionAll(c.in, c.group, c.members, c.admin, c.want)
+		if (err != nil) != c.wantError || all != c.all || (err == nil && out != c.out) {
+			t.Errorf("%s: got %q %v %v", c.name, out, all, err)
+		}
+	}
+	if c := (mentionSet{all: true}).context(nil); c.GetNonJIDMentions() != 1 {
+		t.Error("@all must set NonJIDMentions")
+	}
+	if (mentionSet{}).context(nil) != nil {
+		t.Error("no mention and no reply must not create a context")
+	}
+}

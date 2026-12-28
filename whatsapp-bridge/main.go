@@ -386,10 +386,12 @@ type SendMessageRequest struct {
 	HD *bool `json:"hd,omitempty"`
 	// LinkPreview (default true): a text with a link goes with the card (title, description, image from og:tags).
 	LinkPreview *bool `json:"link_preview,omitempty"`
+	// MentionAll: true lets "@all" notify the whole group, false refuses a text with it, absent sends it as plain text.
+	MentionAll *bool `json:"mention_all,omitempty"`
 }
 
 // Function to send a WhatsApp message
-func sendWhatsAppMessage(client *whatsmeow.Client, recipient string, message string, mediaPath string, reply *waProto.ContextInfo, asDocument, hd, linkPrev bool) (bool, string) {
+func sendWhatsAppMessage(client *whatsmeow.Client, recipient string, message string, mediaPath string, reply *waProto.ContextInfo, asDocument, hd, linkPrev bool, mentionAll *bool) (bool, string) {
 	if !client.IsConnected() {
 		return false, "Not connected to WhatsApp"
 	}
@@ -416,7 +418,7 @@ func sendWhatsAppMessage(client *whatsmeow.Client, recipient string, message str
 	}
 
 	// "@<number>" in a group (text or caption) becomes a real mention; a number outside the group stops the send.
-	message, mentioned, err := buildMentions(client, recipientJID, message)
+	message, mentioned, err := buildMentions(client, recipientJID, message, mentionAll)
 	if err != nil {
 		return false, err.Error()
 	}
@@ -517,14 +519,7 @@ func sendWhatsAppMessage(client *whatsmeow.Client, recipient string, message str
 			}
 			if sd != nil {
 				caption := message
-				var ctx *waProto.ContextInfo
-				if len(mentioned) > 0 || reply != nil {
-					ctx = reply
-					if ctx == nil {
-						ctx = &waProto.ContextInfo{}
-					}
-					ctx.MentionedJID = mentioned
-				}
+				ctx := mentioned.context(reply)
 				if ok, note := sendHDPair(client, recipientJID, mediaType, mimeType, mediaData, sd, hdW, hdH, hdThumb, vinfo, caption, ctx); ok {
 					return true, fmt.Sprintf("Message sent to %s%s%s", recipient, sendNote, note)
 				}
@@ -541,14 +536,7 @@ func sendWhatsAppMessage(client *whatsmeow.Client, recipient string, message str
 
 		// Captions get the same treatment as text: "@<phone>" becomes a real mention, reply_to quotes a message.
 		caption := message
-		var mediaCtx *waProto.ContextInfo
-		if len(mentioned) > 0 || reply != nil {
-			mediaCtx = reply
-			if mediaCtx == nil {
-				mediaCtx = &waProto.ContextInfo{}
-			}
-			mediaCtx.MentionedJID = mentioned
-		}
+		mediaCtx := mentioned.context(reply)
 
 		// Create the appropriate message type based on media type
 		switch mediaType {
@@ -636,14 +624,7 @@ func sendWhatsAppMessage(client *whatsmeow.Client, recipient string, message str
 		text := message
 		ext := &waProto.ExtendedTextMessage{Text: proto.String(text)}
 		hasPreview := linkPrev && applyLinkPreview(client, ext, text)
-		if len(mentioned) > 0 || reply != nil {
-			ctxInfo := reply
-			if ctxInfo == nil {
-				ctxInfo = &waProto.ContextInfo{}
-			}
-			ctxInfo.MentionedJID = mentioned
-			ext.ContextInfo = ctxInfo
-		}
+		ext.ContextInfo = mentioned.context(reply)
 		if hasPreview || ext.ContextInfo != nil {
 			msg.ExtendedTextMessage = ext
 			if hasPreview {
@@ -1836,7 +1817,7 @@ func startRESTServer(client *whatsmeow.Client, messageStore *MessageStore, port 
 			}
 		}
 		success, message := sendWhatsAppMessage(client, req.Recipient, req.Message, req.MediaPath, reply, req.AsDocument, req.HD == nil || *req.HD,
-			req.LinkPreview == nil || *req.LinkPreview)
+			req.LinkPreview == nil || *req.LinkPreview, req.MentionAll)
 		fmt.Println("Message sent", success, message)
 		// Set response headers
 		w.Header().Set("Content-Type", "application/json")

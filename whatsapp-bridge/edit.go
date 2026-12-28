@@ -21,7 +21,7 @@ import (
 
 const editWindow = 15 * time.Minute
 
-func editMessage(client *whatsmeow.Client, messageStore *MessageStore, chatJID, id, newText string) (bool, string) {
+func editMessage(client *whatsmeow.Client, messageStore *MessageStore, chatJID, id, newText string, mentionAll *bool) (bool, string) {
 	chat, err := types.ParseJID(chatJID)
 	if err != nil {
 		return false, fmt.Sprintf("chat_jid inválido: %v", err)
@@ -53,7 +53,7 @@ func editMessage(client *whatsmeow.Client, messageStore *MessageStore, chatJID, 
 	if newText == m.content {
 		return false, "o texto novo é igual ao atual"
 	}
-	newText, mentioned, err := buildMentions(client, chat, newText)
+	newText, mentioned, err := buildMentions(client, chat, newText, mentionAll)
 	if err != nil {
 		return false, err.Error()
 	}
@@ -76,11 +76,8 @@ func editMessage(client *whatsmeow.Client, messageStore *MessageStore, chatJID, 
 
 // editedContent builds the new content of the edit. For media it is the same kind of message with the new
 // caption, carrying the stored media fields so the phones keep showing the same file.
-func editedContent(messageStore *MessageStore, chat types.JID, id, mediaType, caption string, mentioned []string) (*waProto.Message, error) {
-	var ctxInfo *waProto.ContextInfo
-	if len(mentioned) > 0 {
-		ctxInfo = &waProto.ContextInfo{MentionedJID: mentioned}
-	}
+func editedContent(messageStore *MessageStore, chat types.JID, id, mediaType, caption string, mentioned mentionSet) (*waProto.Message, error) {
+	ctxInfo := mentioned.context(nil)
 	if mediaType == "" {
 		if ctxInfo != nil {
 			return &waProto.Message{ExtendedTextMessage: &waProto.ExtendedTextMessage{Text: proto.String(caption), ContextInfo: ctxInfo}}, nil
@@ -125,16 +122,17 @@ func registerEditRoutes(client *whatsmeow.Client, messageStore *MessageStore) {
 			return
 		}
 		var req struct {
-			ChatJID   string `json:"chat_jid"`
-			MessageID string `json:"message_id"`
-			Text      string `json:"text"`
+			ChatJID    string `json:"chat_jid"`
+			MessageID  string `json:"message_id"`
+			Text       string `json:"text"`
+			MentionAll *bool  `json:"mention_all"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.ChatJID == "" || req.MessageID == "" {
 			http.Error(w, "chat_jid, message_id and text are required", http.StatusBadRequest)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		ok, msg := editMessage(client, messageStore, req.ChatJID, req.MessageID, req.Text)
+		ok, msg := editMessage(client, messageStore, req.ChatJID, req.MessageID, req.Text, req.MentionAll)
 		if !ok {
 			w.WriteHeader(http.StatusBadRequest)
 		}
