@@ -41,6 +41,7 @@ from whatsapp import (
     send_reaction as whatsapp_send_reaction,
     delete_messages as whatsapp_delete_messages,
     clear_chat as whatsapp_clear_chat,
+    leave_group as whatsapp_leave_group,
     edit_message as whatsapp_edit_message,
     star_messages as whatsapp_star_messages,
     pin_message as whatsapp_pin_message,
@@ -544,6 +545,21 @@ def update_group_members(chat_jid: str, action: str, participants: List[str]) ->
         participants: Phone numbers with country code, digits only (e.g. ["5527999999999"])
     """
     return whatsapp_update_group_members(chat_jid, action, participants)
+
+@mcp.tool()
+def leave_group(chat_jid: str, group_name: str, delete_chat: bool = False) -> Dict[str, Any]:
+    """Leave a group ("Sair do grupo") and optionally delete its chat from my phone ("Apagar grupo"). CAN'T BE UNDONE:
+    to come back, someone has to add me again. Always confirm with the user first, naming the group, how many members
+    it has (get_group_info) and whether the chat will be deleted. One group per call. The group goes on for the
+    other members; if I am the only admin, WhatsApp makes someone else admin.
+
+    Args:
+        chat_jid: The group JID ("...@g.us")
+        group_name: The group's current name, exactly as the user confirmed it (a different name stops the call)
+        delete_chat: True also removes the chat, its messages and media from my phone and devices. The local copy
+                     keeps the text, marked [APAGADA SÓ PARA MIM ...]
+    """
+    return whatsapp_leave_group(chat_jid, group_name, delete_chat)
 
 @mcp.tool()
 def request_chat_history(chat_jid: str, count: int = 50, until_date: Optional[str] = None) -> Dict[str, Any]:

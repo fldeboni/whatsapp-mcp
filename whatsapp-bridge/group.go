@@ -177,6 +177,7 @@ type groupReq struct {
 	Action            string `json:"action"`
 	IncludeInviteLink bool   `json:"include_invite_link"`
 	ResetInviteLink   bool   `json:"reset_invite_link"`
+	DeleteChat        bool   `json:"delete_chat"`
 }
 
 // applyGroupSettings changes only the fields that were given; returns what was done and what failed.
@@ -455,6 +456,24 @@ func registerGroupRoutes(client *whatsmeow.Client, messageStore *MessageStore) {
 			return
 		}
 		res, err := updateGroupMembers(client, jid, req.Action, req.Participants)
+		reply(w, res, err)
+	})
+
+	http.HandleFunc("/api/group/leave", func(w http.ResponseWriter, r *http.Request) {
+		req, ok := decode(w, r)
+		if !ok {
+			return
+		}
+		jid, err := parseGroupJID(req.ChatJID)
+		if err != nil {
+			reply(w, nil, err)
+			return
+		}
+		name := ""
+		if req.Name != nil {
+			name = *req.Name
+		}
+		res, err := leaveGroup(client, messageStore, jid, name, req.DeleteChat)
 		reply(w, res, err)
 	})
 

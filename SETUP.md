@@ -61,7 +61,7 @@ Leitura liberada, envio sempre perguntando — qualquer contato pode mandar text
   "ask": [
     "mcp__whatsapp__send_message", "mcp__whatsapp__send_file", "mcp__whatsapp__send_audio_message",
     "mcp__whatsapp__send_reaction", "mcp__whatsapp__send_contact", "mcp__whatsapp__save_contact",
-    "mcp__whatsapp__edit_message", "mcp__whatsapp__delete_message", "mcp__whatsapp__clear_chat",
+    "mcp__whatsapp__edit_message", "mcp__whatsapp__delete_message", "mcp__whatsapp__clear_chat", "mcp__whatsapp__leave_group",
     "mcp__whatsapp__pin_message", "mcp__whatsapp__create_group", "mcp__whatsapp__update_group_settings",
     "mcp__whatsapp__update_group_members", "mcp__whatsapp__reset_group_invite_link"
   ]

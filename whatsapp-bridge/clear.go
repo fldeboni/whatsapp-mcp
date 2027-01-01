@@ -26,28 +26,7 @@ func clearChat(client *whatsmeow.Client, messageStore *MessageStore, chatJID str
 		return false, fmt.Sprintf("chat_jid inválido: %v", err)
 	}
 
-	// Message range: the newest stored message of the chat (same thing the phone sends).
-	var lastID string
-	var lastTS time.Time
-	var fromMe bool
-	err = messageStore.db.QueryRow(
-		"SELECT id, timestamp, is_from_me FROM messages WHERE chat_jid = ? ORDER BY timestamp DESC LIMIT 1",
-		chat.String()).Scan(&lastID, &lastTS, &fromMe)
-	if err != nil {
-		messageStore.db.QueryRow("SELECT last_message_time FROM chats WHERE jid = ?", chat.String()).Scan(&lastTS)
-	}
-	if lastTS.IsZero() {
-		lastTS = time.Now()
-	}
-	var lastKey *waCommon.MessageKey
-	if lastID != "" {
-		lastKey = &waCommon.MessageKey{RemoteJID: proto.String(chat.String()), FromMe: proto.Bool(fromMe), ID: proto.String(lastID)}
-		if !fromMe && chat.Server == types.GroupServer {
-			if author, aerr := messageAuthor(client, messageStore, chat, lastID); aerr == nil {
-				lastKey.Participant = proto.String(author.String())
-			}
-		}
-	}
+	lastKey, lastTS := lastMessageOf(client, messageStore, chat)
 	messageRange := &waSyncAction.SyncActionMessageRange{LastMessageTimestamp: proto.Int64(lastTS.Unix())}
 	if lastKey != nil {
 		messageRange.Messages = []*waSyncAction.SyncActionMessage{{Key: lastKey, Timestamp: proto.Int64(lastTS.Unix())}}
@@ -87,6 +66,32 @@ func clearChat(client *whatsmeow.Client, messageStore *MessageStore, chatJID str
 	}
 	return true, fmt.Sprintf("Conversa limpa (%s%s). %d mensagens guardadas aqui ficaram marcadas como apagadas só para mim; o texto continua na cópia local.",
 		what, media, n)
+}
+
+// lastMessageOf returns the newest stored message of the chat, the range the phone sends when clearing/deleting it.
+func lastMessageOf(client *whatsmeow.Client, messageStore *MessageStore, chat types.JID) (*waCommon.MessageKey, time.Time) {
+	var lastID string
+	var lastTS time.Time
+	var fromMe bool
+	err := messageStore.db.QueryRow(
+		"SELECT id, timestamp, is_from_me FROM messages WHERE chat_jid = ? ORDER BY timestamp DESC LIMIT 1",
+		chat.String()).Scan(&lastID, &lastTS, &fromMe)
+	if err != nil {
+		messageStore.db.QueryRow("SELECT last_message_time FROM chats WHERE jid = ?", chat.String()).Scan(&lastTS)
+	}
+	if lastTS.IsZero() {
+		lastTS = time.Now()
+	}
+	var lastKey *waCommon.MessageKey
+	if lastID != "" {
+		lastKey = &waCommon.MessageKey{RemoteJID: proto.String(chat.String()), FromMe: proto.Bool(fromMe), ID: proto.String(lastID)}
+		if !fromMe && chat.Server == types.GroupServer {
+			if author, aerr := messageAuthor(client, messageStore, chat, lastID); aerr == nil {
+				lastKey.Participant = proto.String(author.String())
+			}
+		}
+	}
+	return lastKey, lastTS
 }
 
 func markCleared(messageStore *MessageStore, chatJID string, keepStarred bool, at time.Time) int64 {

@@ -1029,6 +1029,9 @@ def update_group_settings(chat_jid: str, **fields: Any) -> Dict[str, Any]:
 def update_group_members(chat_jid: str, action: str, participants: List[str]) -> Dict[str, Any]:
     return _group_call("members", {"chat_jid": chat_jid, "action": action, "participants": participants}, timeout=180)
 
+def leave_group(chat_jid: str, group_name: str, delete_chat: bool = False) -> Dict[str, Any]:
+    return _group_call("leave", {"chat_jid": chat_jid, "name": group_name, "delete_chat": delete_chat}, timeout=600)
+
 def group_info(chat_jid: str, include_invite_link: bool = False, reset_invite_link: bool = False) -> Dict[str, Any]:
     return _group_call("info", {"chat_jid": chat_jid, "include_invite_link": include_invite_link,
                                 "reset_invite_link": reset_invite_link})
