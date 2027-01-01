@@ -61,6 +61,7 @@ func editMessage(client *whatsmeow.Client, messageStore *MessageStore, chatJID, 
 	if err != nil {
 		return false, err.Error()
 	}
+	setTimer(content, timerOf(client, messageStore, chat))
 	edit := client.BuildEdit(chat, id, content)
 	if _, err := client.SendMessage(context.Background(), chat, edit); err != nil {
 		return false, fmt.Sprintf("falha ao editar: %v", err)

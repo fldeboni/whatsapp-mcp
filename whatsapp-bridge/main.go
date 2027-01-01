@@ -181,7 +181,12 @@ func NewMessageStore() (*MessageStore, error) {
 	db.Exec(`CREATE TABLE IF NOT EXISTS message_reactions (message_id TEXT, chat_jid TEXT, reactor TEXT, from_me BOOLEAN,
 		emoji TEXT, reacted_at TIMESTAMP, PRIMARY KEY (message_id, chat_jid, reactor))`)
 
-	return &MessageStore{db: db}, nil
+	store := &MessageStore{db: db}
+	if err := createEphemeralTable(store); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("failed to create tables: %v", err)
+	}
+	return store, nil
 }
 
 // Close the database connection
@@ -636,6 +641,7 @@ func sendWhatsAppMessage(client *whatsmeow.Client, recipient string, message str
 	}
 
 	// Send message
+	setTimer(msg, timerOf(client, sentStore, recipientJID))
 	resp, err := client.SendMessage(context.Background(), recipientJID, msg)
 
 	if err != nil {
@@ -765,6 +771,7 @@ func handleMessage(client *whatsmeow.Client, messageStore *MessageStore, msg *ev
 	// Save message to database
 	msg.Info.Chat = normalizeChat(client, msg.Info.Chat)
 	chatJID := msg.Info.Chat.String()
+	learnTimer(messageStore, msg.Info.Chat, msg.Message, msg.Info.Timestamp)
 	// Display sender by phone number (resolves to contact names); sender_jid keeps the real JID for receipts.
 	sender := normalizeChat(client, msg.Info.Sender).User
 
@@ -2180,6 +2187,9 @@ func main() {
 			if v.Name != nil && v.Name.Name != "" {
 				storeGroup(messageStore, v.JID.String(), v.Name.Name, v.Timestamp, logger)
 			}
+			if v.Ephemeral != nil {
+				saveGroupTimer(messageStore, v.JID, *v.Ephemeral, v.Timestamp)
+			}
 
 		case *events.LoggedOut:
 			logger.Warnf("Device logged out, please scan QR code to log in again")
@@ -2382,6 +2392,10 @@ func handleHistorySync(client *whatsmeow.Client, messageStore *MessageStore, his
 		}
 		jid = normalizeChat(client, jid)
 		chatJID = jid.String()
+		if secs := conversation.GetEphemeralExpiration(); secs > 0 {
+			ts := conversation.GetEphemeralSettingTimestamp()
+			saveTimer(messageStore, chatJID, chatTimer{secs, ts}, time.Unix(ts, 0))
+		}
 
 		// Get appropriate chat name by passing the history sync conversation directly
 		name := GetChatName(client, messageStore, jid, chatJID, conversation, "", logger)

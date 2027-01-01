@@ -210,6 +210,7 @@ func sendContacts(client *whatsmeow.Client, recipient string, contacts []sharedC
 		msg.ContactsArrayMessage = &waProto.ContactsArrayMessage{
 			DisplayName: proto.String(fmt.Sprintf("%d contatos", len(contacts))), Contacts: cards, ContextInfo: reply}
 	}
+	setTimer(msg, timerOf(client, sentStore, to))
 	resp, err := client.SendMessage(context.Background(), to, msg)
 	if err != nil {
 		return false, fmt.Sprintf("failed to send contact: %v", err)

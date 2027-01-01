@@ -172,6 +172,8 @@ type groupReq struct {
 	OnlyAdminsEdit    *bool  `json:"only_admins_edit"`
 	OnlyAdminsAdd     *bool  `json:"only_admins_add"`
 	ApproveNewMembers *bool  `json:"approve_new_members"`
+	// Disappearing messages: "off", "24h", "7d" or "90d" (the only values WhatsApp accepts).
+	Disappearing      string `json:"disappearing"`
 	Action            string `json:"action"`
 	IncludeInviteLink bool   `json:"include_invite_link"`
 	ResetInviteLink   bool   `json:"reset_invite_link"`
@@ -224,6 +226,14 @@ func applyGroupSettings(client *whatsmeow.Client, messageStore *MessageStore, ji
 	}
 	if req.ApproveNewMembers != nil {
 		step(fmt.Sprintf("aprovar novos membros = %v", *req.ApproveNewMembers), client.SetGroupJoinApprovalMode(ctx, jid, *req.ApproveNewMembers))
+	}
+	if req.Disappearing != "" {
+		timer, ok := disappearingTimers[req.Disappearing]
+		err := fmt.Errorf("use off, 24h, 7d ou 90d")
+		if ok {
+			err = client.SetDisappearingTimer(ctx, jid, timer, time.Time{})
+		}
+		step("mensagens temporárias = "+req.Disappearing, err)
 	}
 	return done, failed
 }
@@ -373,6 +383,7 @@ func groupInfo(client *whatsmeow.Client, jid types.JID, inviteLink, resetLink bo
 		"only_admins_edit":    info.IsLocked,
 		"only_admins_add":     info.MemberAddMode == types.GroupMemberAddModeAdmin,
 		"approve_new_members": info.IsJoinApprovalRequired,
+		"disappearing":        disappearingLabel(info.GroupEphemeral),
 	}
 	if inviteLink || resetLink {
 		link, err := client.GetGroupInviteLink(ctx, jid, resetLink)
@@ -427,7 +438,7 @@ func registerGroupRoutes(client *whatsmeow.Client, messageStore *MessageStore) {
 		}
 		done, failed := applyGroupSettings(client, messageStore, jid, req)
 		if len(done) == 0 && len(failed) == 0 {
-			reply(w, nil, fmt.Errorf("nothing to change: pass name, description, photo_path, remove_photo or a permission"))
+			reply(w, nil, fmt.Errorf("nothing to change: pass name, description, photo_path, remove_photo, disappearing or a permission"))
 			return
 		}
 		reply(w, map[string]any{"success": len(failed) == 0, "done": done, "failed": failed}, nil)

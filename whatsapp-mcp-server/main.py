@@ -508,9 +508,10 @@ def update_group_settings(
     only_admins_send: Optional[bool] = None,
     only_admins_edit: Optional[bool] = None,
     only_admins_add: Optional[bool] = None,
-    approve_new_members: Optional[bool] = None
+    approve_new_members: Optional[bool] = None,
+    disappearing: Optional[str] = None
 ) -> Dict[str, Any]:
-    """Change a group's name, description, picture and/or permissions. Only the fields given are changed.
+    """Change a group's name, description, picture, permissions and/or disappearing messages. Only the fields given are changed.
     Usually requires being an admin (check get_group_info "i_am_admin"). Members see a notice of each change:
     confirm with the user first.
 
@@ -524,11 +525,13 @@ def update_group_settings(
         only_admins_edit: True = only admins can edit group info; False = everyone
         only_admins_add: True = only admins can add members; False = everyone
         approve_new_members: True = admins approve people joining via link; False = join directly
+        disappearing: Disappearing messages ("mensagens temporárias"): "24h", "7d", "90d" or "off". Only affects
+                      messages sent from now on, for everyone in the group
     """
     return whatsapp_update_group_settings(chat_jid, name=name, description=description, photo_path=photo_path,
                                           remove_photo=remove_photo, only_admins_send=only_admins_send,
                                           only_admins_edit=only_admins_edit, only_admins_add=only_admins_add,
-                                          approve_new_members=approve_new_members)
+                                          approve_new_members=approve_new_members, disappearing=disappearing)
 
 @mcp.tool()
 def update_group_members(chat_jid: str, action: str, participants: List[str]) -> Dict[str, Any]:

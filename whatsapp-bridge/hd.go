@@ -181,6 +181,8 @@ func sendHDPair(client *whatsmeow.Client, chat types.JID, mediaType whatsmeow.Me
 		parent.ImageMessage = mediaImage(sdUp, "image/jpeg", caption, withPaired(ctx, waProto.ContextInfo_SD_IMAGE_PARENT), sd.width, sd.height, sd.thumb)
 		child.ImageMessage = mediaImage(hdUp, mime, "", withPaired(nil, waProto.ContextInfo_HD_IMAGE_CHILD), hdW, hdH, hdThumb)
 	}
+	timer := timerOf(client, sentStore, chat)
+	setTimer(parent, timer)
 	resp, err := client.SendMessage(bg, chat, parent)
 	if err != nil {
 		return false, ""
@@ -196,6 +198,7 @@ func sendHDPair(client *whatsmeow.Client, chat types.JID, mediaType whatsmeow.Me
 			},
 		},
 	}
+	setTimer(wrapped, timer)
 	if _, err := client.SendMessage(bg, chat, wrapped); err != nil {
 		return true, fmt.Sprintf(" (foi em qualidade normal: a versão HD falhou: %v; ID %s)", err, resp.ID)
 	}
