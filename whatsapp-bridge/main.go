@@ -302,6 +302,10 @@ func extractTextContent(msg *waProto.Message) string {
 		return doc.GetCaption()
 	}
 
+	if msg.GetStickerMessage().GetAudioMessage() != nil {
+		return "[figurinha com som]"
+	}
+
 	// Interactive messages (e.g. the "Copiar chave Pix" card): body text + native-flow buttons.
 	if im := msg.GetInteractiveMessage(); im != nil {
 		return extractInteractiveText(im)
@@ -387,6 +391,10 @@ type SendMessageRequest struct {
 	ReplyTo   string `json:"reply_to,omitempty"` // message ID to quote (reply), must be stored in this chat
 	// AsDocument sends any file (photo, video...) as a document: the original bytes, no conversion, up to 2 GB.
 	AsDocument bool `json:"as_document,omitempty"`
+	// AsSticker sends a picture, gif or short video as a sticker (converted to WebP 512x512).
+	AsSticker bool `json:"as_sticker,omitempty"`
+	// StickerAudio adds sound to the sticker: an audio file, or a video (the same one or another) to take the sound from.
+	StickerAudio string `json:"sticker_audio,omitempty"`
 	// HD (default true): photos > 1280 px and videos > 480p go as WhatsApp "HD" (SD preview + original).
 	HD *bool `json:"hd,omitempty"`
 	// LinkPreview (default true): a text with a link goes with the card (title, description, image from og:tags).
@@ -396,9 +404,16 @@ type SendMessageRequest struct {
 }
 
 // Function to send a WhatsApp message
-func sendWhatsAppMessage(client *whatsmeow.Client, recipient string, message string, mediaPath string, reply *waProto.ContextInfo, asDocument, hd, linkPrev bool, mentionAll *bool) (bool, string) {
+func sendWhatsAppMessage(client *whatsmeow.Client, recipient string, message string, mediaPath string, reply *waProto.ContextInfo, asDocument, asSticker bool, stickerAudio string, hd, linkPrev bool, mentionAll *bool) (bool, string) {
 	if !client.IsConnected() {
 		return false, "Not connected to WhatsApp"
+	}
+
+	if stickerAudio != "" && !asSticker {
+		return false, "sticker_audio só vale com as_sticker"
+	}
+	if asSticker && (mediaPath == "" || message != "" || asDocument) {
+		return false, "Figurinha vai sozinha: informe só o arquivo, sem legenda e sem as_document"
 	}
 
 	// Create JID for recipient
@@ -432,7 +447,36 @@ func sendWhatsAppMessage(client *whatsmeow.Client, recipient string, message str
 	sendNote := ""
 
 	// Check if we have media to send
-	if mediaPath != "" {
+	if asSticker {
+		data, info, err := makeSticker(mediaPath)
+		if err != nil {
+			return false, err.Error()
+		}
+		if stickerAudio != "" {
+			data = uniqueWebP(data)
+		}
+		up, err := client.Upload(context.Background(), data, whatsmeow.MediaImage)
+		if err != nil {
+			return false, fmt.Sprintf("Error uploading media: %v", err)
+		}
+		msg.StickerMessage = stickerMessage(up, info, mentioned.context(reply))
+		sendNote = " (figurinha)"
+		if info.animated {
+			sendNote = " (figurinha animada)"
+		}
+		if stickerAudio != "" {
+			sound, seconds, err := makeStickerSound(stickerAudio, filepath.Clean(stickerAudio) == filepath.Clean(mediaPath))
+			if err != nil {
+				return false, err.Error()
+			}
+			upSound, err := client.Upload(context.Background(), sound, whatsmeow.MediaAudio)
+			if err != nil {
+				return false, fmt.Sprintf("Error uploading sound: %v", err)
+			}
+			msg.StickerMessage.Audio = stickerSound(upSound, seconds)
+			sendNote += fmt.Sprintf(" (com som, %d s)", seconds)
+		}
+	} else if mediaPath != "" {
 		// Read media file
 		mediaData, err := os.ReadFile(mediaPath)
 		if err != nil {
@@ -642,7 +686,7 @@ func sendWhatsAppMessage(client *whatsmeow.Client, recipient string, message str
 
 	// Send message
 	setTimer(msg, timerOf(client, sentStore, recipientJID))
-	resp, err := client.SendMessage(context.Background(), recipientJID, msg)
+	resp, err := client.SendMessage(context.Background(), recipientJID, wrapSoundSticker(msg))
 
 	if err != nil {
 		return false, fmt.Sprintf("Error sending message: %v", err)
@@ -675,6 +719,11 @@ func extractMediaInfo(msg *waProto.Message) (mediaType string, filename string, 
 	if aud := msg.GetAudioMessage(); aud != nil {
 		return "audio", "audio_" + time.Now().Format("20060102_150405") + ".ogg",
 			aud.GetURL(), aud.GetMediaKey(), aud.GetFileSHA256(), aud.GetFileEncSHA256(), aud.GetFileLength()
+	}
+
+	if st := msg.GetStickerMessage(); st != nil {
+		url, filename := stickerSource(st)
+		return "sticker", filename, url, st.GetMediaKey(), st.GetFileSHA256(), st.GetFileEncSHA256(), st.GetFileLength()
 	}
 
 	// Check for document message
@@ -1042,7 +1091,7 @@ func downloadMedia(client *whatsmeow.Client, messageStore *MessageStore, message
 	// Create a downloader that implements DownloadableMessage
 	var waMediaType whatsmeow.MediaType
 	switch mediaType {
-	case "image":
+	case "image", "sticker": // stickers use the image keys
 		waMediaType = whatsmeow.MediaImage
 	case "video":
 		waMediaType = whatsmeow.MediaVideo
@@ -1466,6 +1515,8 @@ func buildReplyContext(client *whatsmeow.Client, messageStore *MessageStore, rec
 		quoted.ImageMessage = &waProto.ImageMessage{Caption: proto.String(content)}
 	case "video":
 		quoted.VideoMessage = &waProto.VideoMessage{Caption: proto.String(content)}
+	case "sticker":
+		quoted.StickerMessage = &waProto.StickerMessage{}
 	case "audio":
 		quoted.AudioMessage = &waProto.AudioMessage{}
 	default:
@@ -1823,7 +1874,7 @@ func startRESTServer(client *whatsmeow.Client, messageStore *MessageStore, port 
 				return
 			}
 		}
-		success, message := sendWhatsAppMessage(client, req.Recipient, req.Message, req.MediaPath, reply, req.AsDocument, req.HD == nil || *req.HD,
+		success, message := sendWhatsAppMessage(client, req.Recipient, req.Message, req.MediaPath, reply, req.AsDocument, req.AsSticker, req.StickerAudio, req.HD == nil || *req.HD,
 			req.LinkPreview == nil || *req.LinkPreview, req.MentionAll)
 		fmt.Println("Message sent", success, message)
 		// Set response headers
@@ -2427,15 +2478,16 @@ func handleHistorySync(client *whatsmeow.Client, messageStore *MessageStore, his
 
 				// Extract text content
 				// Same extraction as live messages: text, captions, Pix cards, contacts, locations
-				content := extractTextContent(msg.Message.Message)
+				body := events.UnwrapMessage(msg.Message.Message) // history brings the raw envelopes
+				content := extractTextContent(body)
 
 				// Extract media info
 				var mediaType, filename, url string
 				var mediaKey, fileSHA256, fileEncSHA256 []byte
 				var fileLength uint64
 
-				if msg.Message.Message != nil {
-					mediaType, filename, url, mediaKey, fileSHA256, fileEncSHA256, fileLength = extractMediaInfo(msg.Message.Message)
+				if body != nil {
+					mediaType, filename, url, mediaKey, fileSHA256, fileEncSHA256, fileLength = extractMediaInfo(body)
 				}
 
 				// Log the message content for debugging

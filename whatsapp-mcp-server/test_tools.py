@@ -105,6 +105,13 @@ async def run():
     else:
         failed += 1
         print(f'FAIL reacoes: {text[:300]}')
+    # Speech: bad input is refused before anything heavy runs
+    from whatsapp import create_speech
+    if not create_speech('')[0] and not create_speech('x' * 201)[0] and not create_speech('oi', voice='robo')[0]:
+        print('ok   create_speech (validacao)')
+    else:
+        failed += 1
+        print('FAIL create_speech')
     return failed
 
 sys.exit(1 if asyncio.run(run()) else 0)

@@ -880,7 +880,8 @@ def mark_chat_as_read(chat_jid: str) -> Tuple[bool, str]:
         return False, f"Request error: {str(e)}"
 
 def send_file(recipient: str, media_path: str, caption: str = "", reply_to: Optional[str] = None,
-              as_document: bool = False, hd: bool = True, mention_all: bool = False) -> Tuple[bool, str]:
+              as_document: bool = False, hd: bool = True, mention_all: bool = False,
+              as_sticker: bool = False, sticker_audio: Optional[str] = None) -> Tuple[bool, str]:
     try:
         # Validate input
         if not recipient:
@@ -898,6 +899,8 @@ def send_file(recipient: str, media_path: str, caption: str = "", reply_to: Opti
             "media_path": media_path,
             "message": caption or "",
             "as_document": bool(as_document),
+            "as_sticker": bool(as_sticker),
+            "sticker_audio": os.path.abspath(sticker_audio) if sticker_audio else "",
             "hd": bool(hd),
             "mention_all": bool(mention_all),
         }
@@ -919,6 +922,60 @@ def send_file(recipient: str, media_path: str, caption: str = "", reply_to: Opti
         return False, f"Error parsing response: {response.text}"
     except Exception as e:
         return False, f"Unexpected error: {str(e)}"
+
+VOICE_DIR = os.path.join(os.path.expanduser('~'), '.whatsapp-mcp', 'voz')
+VOICES = ("homem", "mulher", "padrao")
+
+def _voice_python() -> str:
+    env = os.path.join(os.path.expanduser('~'), '.whatsapp-mcp', 'whisper-venv')
+    return os.path.join(env, 'Scripts', 'python.exe') if os.name == 'nt' else os.path.join(env, 'bin', 'python')
+
+def create_speech(text: str, voice: str = "homem", emotion: float = 0.9, variation: int = 2,
+                  download_model: bool = False) -> Tuple[bool, str, Optional[str]]:
+    """Speaks a text with a local AI voice (voz.py, in the Whisper env). Returns success, message and the .wav path."""
+    import subprocess
+    import time
+    import uuid
+    text = (text or "").strip()
+    if not text or len(text) > 200:
+        return False, "O texto precisa ter de 1 a 200 caracteres", None
+    if voice not in VOICES:
+        return False, f"voice precisa ser uma destas: {', '.join(VOICES)}", None
+    python, script = _voice_python(), os.path.join(os.path.dirname(os.path.abspath(__file__)), 'voz.py')
+    if not os.path.isfile(python):
+        return False, "O ambiente de voz não está instalado; rode o install.ps1 do projeto whatsapp-mcp", None
+    flags = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == 'nt' else {}
+    run = dict(stdin=subprocess.DEVNULL, capture_output=True, encoding='utf-8', errors='replace', **flags)
+    try:
+        if subprocess.run([python, script, '--tem'], timeout=60, **run).returncode != 0:
+            if not download_model:
+                return False, ("O modelo de voz ainda não está neste computador. São cerca de 1,5 GB, do site Hugging Face "
+                               f"(onnx-community/chatterbox-multilingual-ONNX), uma vez só e sem custo. Pergunte ao usuário "
+                               "se pode baixar e chame de novo com download_model=true"), None
+            os.makedirs(VOICE_DIR, exist_ok=True)
+            with open(os.path.join(VOICE_DIR, 'baixar.log'), 'w', encoding='utf-8') as log:
+                subprocess.Popen([python, script, '--baixar'], stdin=subprocess.DEVNULL, stdout=log, stderr=log, **flags)
+            return False, "Download do modelo de voz iniciado (alguns minutos). Chame de novo depois, sem download_model", None
+        folder = os.path.join(VOICE_DIR, 'falas')
+        os.makedirs(folder, exist_ok=True)
+        for name in os.listdir(folder):  # only files this function created, a week old
+            old = os.path.join(folder, name)
+            if name.startswith('fala_') and time.time() - os.path.getmtime(old) > 7 * 86400:
+                os.remove(old)
+        base = os.path.join(folder, f"fala_{datetime.now():%Y%m%d_%H%M%S}_{uuid.uuid4().hex[:6]}")
+        with open(base + '.json', 'w', encoding='utf-8') as f:
+            json.dump({"text": text, "voice": voice, "emotion": min(max(float(emotion), 0.3), 1.5), "seed": int(variation),
+                       "out": base + '.wav'}, f, ensure_ascii=False)
+        done = subprocess.run([python, script, base + '.json'], timeout=300, **run)
+        os.remove(base + '.json')
+        if done.returncode != 0:
+            return False, f"Não consegui gerar a voz: {done.stderr.strip()[-400:]}", None
+        note = f". Aviso: {done.stderr.strip()[-200:]}" if done.stderr.strip() else ""
+        return True, f"Fala de {done.stdout.strip()} s criada{note}", base + '.wav'
+    except subprocess.TimeoutExpired:
+        return False, "A geração da voz demorou demais; tente um texto mais curto", None
+    except Exception as e:
+        return False, f"Erro ao gerar a voz: {e}", None
 
 def send_audio_message(recipient: str, media_path: str) -> Tuple[bool, str]:
     try:

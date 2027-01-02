@@ -137,7 +137,8 @@ Claude can access the following tools to interact with WhatsApp:
 - **get_last_interaction**: Get the most recent message with a contact
 - **get_message_context**: Retrieve context around a specific message
 - **send_message**: Send a WhatsApp message to a specified phone number or group JID
-- **send_file**: Send a file (image, video, raw audio, document) to a specified recipient
+- **send_file**: Send a file (image, video, raw audio, document) to a specified recipient; `as_sticker=true` turns a picture, gif or short video into a sticker, and `sticker_audio` adds sound to it (needs FFmpeg)
+- **create_speech**: Speak a short pt-BR text with a local AI voice (Chatterbox, free, 1.5 GB download on first use), for talking stickers or audio messages
 - **send_audio_message**: Send an audio file as a WhatsApp voice message (requires the file to be an .ogg opus file or ffmpeg must be installed)
 - **download_media**: Download media from a WhatsApp message and get the local file path
 
